@@ -1,3 +1,4 @@
+
 <!DOCTYPE html>
 <html lang="id" xmlns:th="http://www.thymeleaf.org">
 <head>
@@ -16,10 +17,10 @@
 
     <div class="app-wrapper">
 
-    <!-- App Header -->
-    <div th:replace="~{common/header :: header}"></div>
+        <!-- App Header -->
+        <div th:replace="~{common/header :: header}"></div>
 
-    <!-- App Sidebar -->
+        <!-- App Sidebar -->
         <div th:replace="~{common/sidebar :: sidebar}"></div>
 
         <!-- App Main Content -->
@@ -60,6 +61,7 @@
                             </div>
                         </div>
                     </div>
+
                     <div class="col-12 col-sm-6 col-lg-3">
                         <div class="card">
                             <div class="card-body">
@@ -75,6 +77,7 @@
                             </div>
                         </div>
                     </div>
+
                     <div class="col-12 col-sm-6 col-lg-3">
                         <div class="card">
                             <div class="card-body">
@@ -90,6 +93,7 @@
                             </div>
                         </div>
                     </div>
+
                     <div class="col-12 col-sm-6 col-lg-3">
                         <div class="card">
                             <div class="card-body">
@@ -106,6 +110,117 @@
                         </div>
                     </div>
                 </div>
+
+                <!-- Infografis Penggunaan TNDE -->
+                <div id="infografisContainer" class="mt-4 d-none">
+
+                    <div class="mb-3">
+                        <h2 class="fs-4 fw-bold mb-1">
+                            <i class="bi bi-bar-chart-line me-2 text-primary"></i>
+                            Infografis Penggunaan TNDE
+                        </h2>
+                        <p class="text-body-secondary mb-0">
+                            Ringkasan penggunaan TNDE pada seluruh OPD
+                        </p>
+                        <p id="periodePenggunaanTnde" class="small text-primary fw-semibold mt-2 mb-0">
+                            Memuat periode data...
+                        </p>
+                    </div>
+
+                    <!-- Kartu Statistik Penggunaan TNDE -->
+                    <div class="row g-4 mb-4">
+                        <div class="col-12 col-sm-6 col-xl-3">
+                            <div class="card h-100">
+                                <div class="card-body">
+                                    <p class="text-body-secondary mb-1">Surat Masuk</p>
+                                    <h3 id="totalSuratMasuk" class="fw-bold mb-0">0</h3>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="col-12 col-sm-6 col-xl-3">
+                            <div class="card h-100">
+                                <div class="card-body">
+                                    <p class="text-body-secondary mb-1">Surat Keluar</p>
+                                    <h3 id="totalSuratKeluar" class="fw-bold mb-0">0</h3>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="col-12 col-sm-6 col-xl-3">
+                            <div class="card h-100">
+                                <div class="card-body">
+                                    <p class="text-body-secondary mb-1">Disposisi</p>
+                                    <h3 id="totalDisposisi" class="fw-bold mb-0">0</h3>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="col-12 col-sm-6 col-xl-3">
+                            <div class="card h-100">
+                                <div class="card-body">
+                                    <p class="text-body-secondary mb-1">Total Penggunaan TNDE</p>
+                                    <h3 id="totalPenggunaan" class="fw-bold mb-0">0</h3>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Grafik Perbandingan Penggunaan TNDE -->
+                    <div class="row g-4 mb-4">
+                        <div class="col-12">
+                            <div class="card">
+                                <div class="card-header">
+                                    <h3 class="card-title fw-semibold">
+                                        Perbandingan Penggunaan TNDE
+                                    </h3>
+                                </div>
+                                <div class="card-body">
+                                    <canvas id="chartPenggunaanTnde"></canvas>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Tabel Rincian Penggunaan per OPD -->
+                    <div class="card">
+                        <div class="card-header">
+                            <h3 class="card-title fw-semibold">
+                                Rincian Penggunaan TNDE per OPD
+                            </h3>
+                        </div>
+                        <div class="card-body">
+                            <div class="mb-3">
+                                <label for="searchOpdTnde" class="form-label">Cari OPD</label>
+                                <div class="input-group">
+                                    <span class="input-group-text"><i class="bi bi-search"></i></span>
+                                    <input type="search" id="searchOpdTnde" class="form-control"
+                                           placeholder="Masukkan nama OPD..." autocomplete="off">
+                                </div>
+                            </div>
+                            <div class="table-responsive">
+                            <table class="table table-bordered table-striped align-middle">
+                                <thead>
+                                    <tr>
+                                        <th>No.</th>
+                                        <th>Nama OPD</th>
+                                        <th>Surat Masuk</th>
+                                        <th>Surat Keluar</th>
+                                        <th>Disposisi</th>
+                                        <th>Total</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="tabelPenggunaanTnde">
+                                    <tr>
+                                        <td colspan="6" class="text-center">Memuat data...</td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                            </div>
+                        </div>
+                    </div>
+
+                </div>
             </div>
         </main>
 
@@ -120,6 +235,8 @@
     <script src="https://cdn.jsdelivr.net/npm/admin-lte@4.0.0/dist/js/adminlte.min.js"></script>
 
     <script th:src="@{/js/main.js}" type="module"></script>
+
+    <!-- JavaScript Statistik Dashboard -->
     <script type="module">
         var APP_CTX = window.APP_CONTEXT_PATH || '/';
 
@@ -146,6 +263,7 @@
                     window.location.href = APP_CTX + 'login';
                     return Promise.reject('Unauthorized');
                 }
+
                 if (!res.ok) throw new Error('HTTP ' + res.status);
                 return res.json();
             })
@@ -161,13 +279,181 @@
             })
             .catch(function(err) {
                 if (err === 'Unauthorized') return;
+
                 loadingStats.classList.add('d-none');
-                pesanErrorStats.textContent = 'Gagal memuat statistik: ' + (err.message || err);
+                pesanErrorStats.textContent =
+                    'Gagal memuat statistik: ' + (err.message || err);
                 errorStats.classList.remove('d-none');
             });
         }
 
         muatStatistik();
     </script>
+
+    <!-- Chart.js untuk Infografis -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+    <!-- JavaScript Infografis Penggunaan TNDE -->
+    <script>
+        let chartPenggunaanTnde = null;
+
+        function formatAngka(nilai) {
+            return new Intl.NumberFormat('id-ID').format(nilai || 0);
+        }
+
+        function muatInfografis() {
+            const APP_CTX = window.APP_CONTEXT_PATH || '/';
+            const url = APP_CTX + 'api/v1/infografis';
+
+            fetch(url, {
+                method: 'GET',
+                headers: {
+                    'Accept': 'application/json'
+                },
+                credentials: 'same-origin'
+            })
+            .then(function(response) {
+                if (response.status === 401) {
+                    window.location.href = APP_CTX + 'login';
+                    return Promise.reject('Unauthorized');
+                }
+
+                if (!response.ok) {
+                    throw new Error('HTTP ' + response.status);
+                }
+
+                return response.json();
+            })
+            .then(function(data) {
+                const container = document.getElementById('infografisContainer');
+
+                // Isi empat kartu statistik
+                document.getElementById('totalSuratMasuk').textContent =
+                    formatAngka(data.totalSuratMasuk);
+
+                document.getElementById('totalSuratKeluar').textContent =
+                    formatAngka(data.totalSuratKeluar);
+
+                document.getElementById('totalDisposisi').textContent =
+                    formatAngka(data.totalDisposisi);
+
+                document.getElementById('totalPenggunaan').textContent =
+                    formatAngka(data.totalPenggunaan);
+
+                // Tampilkan informasi periode data
+                const periodeElement = document.getElementById('periodePenggunaanTnde');
+                if (data.triwulan && data.tahun) {
+                    periodeElement.textContent = 'Data terbaru: ' + data.triwulan + ' Tahun ' + data.tahun;
+                } else {
+                    periodeElement.textContent = 'Periode data belum tersedia';
+                }
+
+                // Tampilkan tabel rincian OPD dan aktifkan pencarian
+                const daftarOpd = data.data || [];
+                const tabel = document.getElementById('tabelPenggunaanTnde');
+                const inputSearchOpd = document.getElementById('searchOpdTnde');
+
+                function renderTabelOpd(keyword) {
+                    const hasilFilter = daftarOpd.filter(function(opd) {
+                        return String(opd.namaOpd || '').toLowerCase().includes(keyword.toLowerCase());
+                    });
+
+                    if (hasilFilter.length === 0) {
+                        tabel.innerHTML = `
+                            <tr>
+                                <td colspan="6" class="text-center">
+                                    ${daftarOpd.length === 0 ? 'Belum ada data penggunaan TNDE.' : 'OPD tidak ditemukan.'}
+                                </td>
+                            </tr>
+                        `;
+                        return;
+                    }
+
+                    tabel.innerHTML = hasilFilter.map(function(opd, index) {
+                        return `
+                            <tr>
+                                <td>${index + 1}</td>
+                                <td>${escapeHtml(opd.namaOpd || '-')}</td>
+                                <td class="text-end">${formatAngka(opd.suratMasuk)}</td>
+                                <td class="text-end">${formatAngka(opd.suratKeluar)}</td>
+                                <td class="text-end">${formatAngka(opd.disposisi)}</td>
+                                <td class="text-end fw-semibold">${formatAngka(opd.total)}</td>
+                            </tr>
+                        `;
+                    }).join('');
+                }
+
+                renderTabelOpd('');
+                inputSearchOpd.addEventListener('input', function() {
+                    renderTabelOpd(this.value.trim());
+                });
+
+                // Grafik perbandingan tiga indikator
+                const canvas = document.getElementById('chartPenggunaanTnde');
+
+                if (chartPenggunaanTnde) {
+                    chartPenggunaanTnde.destroy();
+                }
+
+                chartPenggunaanTnde = new Chart(canvas, {
+                    type: 'bar',
+                    data: {
+                        labels: ['Surat Masuk', 'Surat Keluar', 'Disposisi'],
+                        datasets: [{
+                            label: 'Jumlah Penggunaan',
+                            data: [
+                                data.totalSuratMasuk || 0,
+                                data.totalSuratKeluar || 0,
+                                data.totalDisposisi || 0
+                            ]
+                        }]
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: true,
+                        scales: {
+                            y: {
+                                beginAtZero: true,
+                                ticks: {
+                                    precision: 0
+                                }
+                            }
+                        }
+                    }
+                });
+
+                container.classList.remove('d-none');
+            })
+            .catch(function(error) {
+                if (error === 'Unauthorized') {
+                    return;
+                }
+
+                console.error('Gagal memuat infografis:', error);
+
+                const container = document.getElementById('infografisContainer');
+                container.classList.remove('d-none');
+                container.innerHTML = `
+                    <div class="alert alert-danger" role="alert">
+                        <i class="bi bi-exclamation-triangle me-2"></i>
+                        Gagal memuat data Infografis. Silakan periksa koneksi atau hubungi administrator.
+                    </div>
+                `;
+            });
+        }
+
+        // Mencegah nama OPD ditafsirkan sebagai HTML
+        function escapeHtml(nilai) {
+            return String(nilai)
+                .replaceAll('&', '&amp;')
+                .replaceAll('<', '&lt;')
+                .replaceAll('>', '&gt;')
+                .replaceAll('"', '&quot;')
+                .replaceAll("'", '&#039;');
+        }
+
+        muatInfografis();
+    </script>
+
 </body>
 </html>

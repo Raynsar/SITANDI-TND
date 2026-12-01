@@ -85,6 +85,11 @@
         .tree-children.expanded {
             display: block;
         }
+        /* Penanda hasil pencarian, tanpa mengubah warna badge jenis unit. */
+        .tree-toggle.search-hit {
+            background-color: rgba(255, 193, 7, 0.20);
+            outline: 1px solid rgba(217, 164, 6, 0.45);
+        }
 
         /* === Badge tipe — warna konsisten dengan legend === */
         .badge-tipe {
@@ -183,11 +188,12 @@
                                 <div class="position-relative mb-3">
                                     <div class="input-group">
                                         <span class="input-group-text bg-white border-end-0"><i class="bi bi-search text-muted"></i></span>
-                                        <input type="text" id="searchInput" class="form-control border-start-0 ps-0" placeholder="Filter organisasi, OPD, bidang, nama personal...">
+                                        <input type="text" id="searchInput" class="form-control border-start-0 ps-0" placeholder="Cari instansi, unit, bidang, jabatan, atau nama orang..." autocomplete="off" aria-label="Cari struktur organisasi">
                                         <button class="btn btn-outline-secondary d-none" type="button" id="clearSearchBtn">
                                             <i class="bi bi-x-lg"></i>
                                         </button>
                                     </div>
+                                    <div id="searchStatus" class="small text-body-secondary mt-2" role="status" aria-live="polite"></div>
                                 </div>
                                 <div id="loadingSpinner" class="loading-spinner active">
                                     <div class="spinner-border text-primary" role="status">
@@ -209,7 +215,7 @@
                                 <div id="emptyState" class="text-center py-5 d-none">
                                     <i class="bi bi-database fs-1 text-body-tertiary d-block mb-2"></i>
                                     <p class="mb-0">Tidak ada data struktur organisasi.</p>
-                                    <p class="small text-body-secondary">Seeder mungkin belum berjalan.</p>
+                                    <p class="small text-body-secondary">Periksa file static/data/sotk.json jika data belum tersedia.</p>
                                 </div>
 
                                 <div id="treeContainer" class="d-none">
@@ -227,6 +233,7 @@
                                     <span class="badge text-bg-warning">Kota</span>
                                     <span class="badge text-bg-info">OPD</span>
                                     <span class="badge text-bg-danger">Bidang</span>
+                                    <span class="badge text-bg-secondary">Unit</span>
                                 </div>
                             </div>
                         </div>
@@ -454,7 +461,7 @@
             'use strict';
 
             var APP_CTX = window.APP_CONTEXT_PATH || '/';
-            var TREE_URL = APP_CTX + 'api/v1/organisasi/tree';
+            var JSON_URL = APP_CTX + 'data/sotk.json';
             var PERSONAL_URL_FN = function(bidangId) {
                 return APP_CTX + 'api/v1/organisasi/bidang/' + bidangId + '/personal';
             };
@@ -466,6 +473,7 @@
             var errorContainer = document.getElementById('errorContainer');
             var errorMessage = document.getElementById('errorMessage');
             var emptyState = document.getElementById('emptyState');
+            var emptyStateDefaultHtml = emptyState ? emptyState.innerHTML : '';
             var retryBtn = document.getElementById('retryBtn');
 
             // === Element refs (personal panel) ===
@@ -486,6 +494,10 @@
             var searchInput = document.getElementById('searchInput');
             var clearSearchBtn = document.getElementById('clearSearchBtn');
             var searchDebounceTimer = null;
+            var searchStatus = document.getElementById('searchStatus');
+            var treeDataCache = [];
+            var treeElementsById = Object.create(null);
+            var expandedBeforeSearch = null;
 
             // === State ===
             var selectedToggleEl = null;
@@ -501,7 +513,8 @@
                 'KABUPATEN': 'bi bi-building text-primary',
                 'KOTA': 'bi bi-buildings text-warning',
                 'OPD': 'bi bi-building-gear text-info',
-                'BIDANG': 'bi bi-folder text-danger'
+                'BIDANG': 'bi bi-folder text-danger',
+                'UNIT': 'bi bi-diagram-2 text-secondary'
             };
 
             function getBadgeClass(tipe) {
@@ -517,6 +530,245 @@
                 return ICON_MAP[(tipe || '').toUpperCase()] || 'bi bi-dot text-secondary';
             }
 
+            // Normalisasi teks untuk pencarian dan pemeriksaan nama.
+            function normalizeTreeText(value) {
+                return String(value || '')
+                    .trim()
+                    .replace(/\s+/g, ' ')
+                    .toLocaleLowerCase('id-ID');
+            }
+
+            // Awalan sapaan pada JSON bukan bagian dari nama unit/jabatan.
+            function cleanUnitLabel(value) {
+                return String(value || '')
+                    .trim()
+                    .replace(/^(?:Sdr\.?|Sdr,|Sdri\.?|Sdri,|Bp\.?|Ibu)\s*/i, '')
+                    .trim();
+            }
+
+            // Istilah jabatan/unit. Node UNIT daun yang tidak memuat istilah ini
+            // diperlakukan sebagai nama personal dan tidak ditampilkan di TreeView.
+            var POSITION_TERMS = [
+                'GUBERNUR', 'WAKIL GUBERNUR', 'SEKRETARIS', 'SEKDA', 'ASISTEN',
+                'KEPALA', 'KARO', 'KABAG', 'KABID', 'KASUBBAG', 'KASUBAG',
+                'KASUBKOOR', 'KASI', 'BAGIAN', 'BIDANG', 'CABANG DINAS',
+                'KETUA', 'TIM KERJA', 'STAF', 'STAFF', 'ADMIN', 'SUBBAG',
+                'SUB BAG', 'SUBAG', 'SUBKOOR', 'SUB KOOR', 'SUBKOORDINATOR',
+                'SUB KOORDINATOR', 'KOORDINATOR', 'PENGELOLA', 'PENGADMINISTRASI',
+                'PENGAWAS', 'PENGUJI', 'PENYUSUN', 'ANALIS', 'PRANATA',
+                'PENGENDALI', 'PENATA', 'PELAKSANA', 'PEMERIKSA', 'PENYULUH',
+                'PEREKAM', 'ARSIPARIS', 'PUSTAKAWAN', 'DOKTER', 'PERAWAT',
+                'OPERATOR', 'PENGOLAH', 'PENELAAH', 'PEMROSES', 'PENGEMBANG',
+                'PEMELIHARA', 'PETUGAS', 'BENDAHARA', 'PENYELIA', 'PEMBINA',
+                'PENANGGUNG JAWAB', 'PENATA LAKSANA', 'PENGHULU', 'PENYUNTING',
+                'PENERJEMAH', 'PENELITI', 'PENILAI', 'PENGAWAL', 'JURU',
+                'PENGEMUDI', 'PENGAMAN', 'PENGATUR', 'PEMBANTU', 'PENYERAH',
+                'PENGURUS', 'PENYIMPAN', 'PEMUTAKHIR', 'PENGHIMPUN',
+                'PENGUMPUL', 'PENYAJI', 'FUNGSIONAL', 'AHLI', 'TERAMPIL'
+            ];
+
+            function isPersonLeaf(rawNode) {
+                var type = String(rawNode.tipe || '').trim().toUpperCase();
+                var children = Array.isArray(rawNode.children) ? rawNode.children : [];
+                if (type !== 'UNIT' || children.length > 0) return false;
+
+                var name = cleanUnitLabel(rawNode.nama).toUpperCase();
+                if (!name) return false;
+
+                return !POSITION_TERMS.some(function(term) {
+                    return name.indexOf(term) !== -1;
+                });
+            }
+
+            // Dua hash dipakai sebagai sidik jari subtree agar hanya INSTANSI
+            // yang benar-benar identik yang digabung. Kode/nama saja tidak cukup.
+            var subtreeSignatureCache = new WeakMap();
+
+            function hashTreeText(value, seed) {
+                var hash = seed >>> 0;
+                var text = String(value);
+                for (var i = 0; i < text.length; i++) {
+                    hash = Math.imul(hash ^ text.charCodeAt(i), 16777619) >>> 0;
+                }
+                return hash >>> 0;
+            }
+
+            function createSubtreeSignature(rawNode) {
+                if (subtreeSignatureCache.has(rawNode)) {
+                    return subtreeSignatureCache.get(rawNode);
+                }
+
+                var children = Array.isArray(rawNode.children) ? rawNode.children : [];
+                var base = [
+                    String(rawNode.kode || '').trim(),
+                    normalizeTreeText(rawNode.nama),
+                    String(rawNode.tipe || '').trim().toUpperCase(),
+                    String(children.length)
+                ].join('|');
+
+                var hashA = hashTreeText(base, 2166136261);
+                var hashB = hashTreeText(base, 0x9e3779b9);
+
+                children.forEach(function(child, index) {
+                    var part = index + ':' + createSubtreeSignature(child);
+                    hashA = hashTreeText(part, hashA);
+                    hashB = hashTreeText(part, hashB ^ 0x85ebca6b);
+                });
+
+                var signature = hashA.toString(16).padStart(8, '0') +
+                                hashB.toString(16).padStart(8, '0');
+                subtreeSignatureCache.set(rawNode, signature);
+                return signature;
+            }
+
+            function countJsonNodes(rawNode) {
+                if (!rawNode || typeof rawNode !== 'object') return 0;
+                var count = 1;
+                var children = Array.isArray(rawNode.children) ? rawNode.children : [];
+                children.forEach(function(child) {
+                    count += countJsonNodes(child);
+                });
+                return count;
+            }
+
+            // File JSON berisi tipe INSTANSI dan UNIT. INSTANSI unik dikumpulkan
+            // menjadi anak Provinsi; INSTANSI yang tersarang tidak ditampilkan
+            // berulang di bawah unit induknya.
+            function transformJsonToTree(payload) {
+                if (!payload || payload.success !== true || !payload.data) {
+                    throw new Error('Format JSON tidak sesuai. Data harus memiliki success: true dan data.');
+                }
+
+                var rawRoot = payload.data;
+                var instansiNodes = [];
+                var seenInstansi = new Set();
+                var totalInstansi = 0;
+
+                function collectInstansi(rawNode) {
+                    if (!rawNode || typeof rawNode !== 'object') return;
+
+                    if (String(rawNode.tipe || '').toUpperCase() === 'INSTANSI') {
+                        totalInstansi++;
+                        var key = [
+                            String(rawNode.kode || '').trim(),
+                            normalizeTreeText(rawNode.nama),
+                            createSubtreeSignature(rawNode)
+                        ].join('|');
+
+                        if (!seenInstansi.has(key)) {
+                            seenInstansi.add(key);
+                            instansiNodes.push(rawNode);
+                        }
+                    }
+
+                    var children = Array.isArray(rawNode.children) ? rawNode.children : [];
+                    children.forEach(collectInstansi);
+                }
+
+                collectInstansi(rawRoot);
+
+                if (instansiNodes.length === 0) {
+                    throw new Error('Tidak ditemukan node INSTANSI dalam file JSON.');
+                }
+
+                var stats = {
+                    sourceNodes: countJsonNodes(rawRoot),
+                    totalInstansi: totalInstansi,
+                    uniqueInstansi: instansiNodes.length,
+                    duplicateInstansi: totalInstansi - instansiNodes.length,
+                    hiddenPersonNodes: 0,
+                    visibleNodes: 1
+                };
+                var nextId = 0;
+
+                function transformUnit(rawNode) {
+                    if (!rawNode || typeof rawNode !== 'object') return null;
+
+                    var rawType = String(rawNode.tipe || '').trim().toUpperCase();
+                    if (rawType === 'INSTANSI') return null;
+
+                    if (isPersonLeaf(rawNode)) {
+                        stats.hiddenPersonNodes++;
+                        return null;
+                    }
+
+                    var children = Array.isArray(rawNode.children) ? rawNode.children : [];
+                    var transformedChildren = [];
+                    var personNames = [];
+                    children.forEach(function(rawChild) {
+                        if (isPersonLeaf(rawChild)) {
+                            // Nama tetap dikeluarkan dari TreeView, tetapi bisa dicari.
+                            personNames.push(cleanUnitLabel(rawChild.nama));
+                            stats.hiddenPersonNodes++;
+                            return;
+                        }
+                        var child = transformUnit(rawChild);
+                        if (child) transformedChildren.push(child);
+                    });
+
+                    var label = cleanUnitLabel(rawNode.nama) || '(tanpa nama)';
+                    var isBidang = /^(?:KABID\b|KEPALA BIDANG\b|BIDANG\b)/i.test(label);
+
+                    stats.visibleNodes++;
+                    return {
+                        id: 'sotk-unit-' + (++nextId),
+                        kode: String(rawNode.kode || ''),
+                        nama: label,
+                        tipe: 'UNIT',
+                        badgeType: isBidang ? 'BIDANG' : 'UNIT',
+                        personNames: personNames,
+                        children: transformedChildren
+                    };
+                }
+
+                function transformInstansi(rawNode) {
+                    var children = Array.isArray(rawNode.children) ? rawNode.children : [];
+                    var transformedChildren = [];
+                    var personNames = [];
+
+                    children.forEach(function(rawChild) {
+                        // Setiap INSTANSI ditampilkan satu kali di bawah Provinsi.
+                        if (String(rawChild.tipe || '').toUpperCase() === 'INSTANSI') return;
+                        if (isPersonLeaf(rawChild)) {
+                            personNames.push(cleanUnitLabel(rawChild.nama));
+                            stats.hiddenPersonNodes++;
+                            return;
+                        }
+                        var child = transformUnit(rawChild);
+                        if (child) transformedChildren.push(child);
+                    });
+
+                    stats.visibleNodes++;
+                    return {
+                        id: 'sotk-opd-' + (++nextId),
+                        kode: String(rawNode.kode || ''),
+                        nama: String(rawNode.nama || '(tanpa nama)').trim(),
+                        tipe: 'OPD',
+                        badgeType: 'OPD',
+                        personNames: personNames,
+                        children: transformedChildren
+                    };
+                }
+
+                var provinceNode = {
+                    id: 'sotk-provinsi-jawa-timur',
+                    kode: '000',
+                    nama: 'Pemerintah Provinsi Jawa Timur',
+                    tipe: 'PROVINSI',
+                    badgeType: 'PROVINSI',
+                    children: []
+                };
+
+                instansiNodes.forEach(function(rawInstansi) {
+                    provinceNode.children.push(transformInstansi(rawInstansi));
+                });
+
+                return {
+                    data: [provinceNode],
+                    stats: stats
+                };
+            }
+
             /**
              * Build satu node tree dan rekursif child-nya.
              * Untuk tipe BIDANG: klik = load personal, bukan expand/collapse.
@@ -526,23 +778,24 @@
                 li.className = 'tree-item';
                 li.dataset.nodeId = node.id;
                 li.dataset.nodeTipe = node.tipe;
+                treeElementsById[String(node.id)] = li;
 
                 var hasChildren = node.children && node.children.length > 0;
                 var tipe = (node.tipe || '').toUpperCase();
+                var displayTipe = (node.badgeType || node.tipe || 'UNIT').toUpperCase();
                 var isBidang = (tipe === 'BIDANG');
+                var expandedByDefault = (tipe === 'PROVINSI' && hasChildren);
 
                 var toggle = document.createElement('div');
-                toggle.className = 'tree-toggle';
-                toggle.dataset.expanded = 'false';
+                toggle.className = 'tree-toggle' + (expandedByDefault ? ' expanded' : '');
+                toggle.dataset.expanded = expandedByDefault ? 'true' : 'false';
                 toggle.dataset.nodeId = node.id;
 
-                // Chevron: tampilkan jika punya child ATAU klik-untuk-personal (bidang)
                 var chevron = document.createElement('i');
                 if (hasChildren) {
                     chevron.className = 'bi bi-chevron-down';
                     chevron.style.fontSize = '0.875rem';
                 } else if (isBidang) {
-                    // bidang tanpa anak tetap bisa diklik untuk lihat personal
                     chevron.className = 'bi bi-chevron-right';
                     chevron.style.fontSize = '0.875rem';
                     chevron.style.opacity = '0.6';
@@ -553,30 +806,26 @@
                 }
                 toggle.appendChild(chevron);
 
-                // Icon
                 var icon = document.createElement('i');
-                icon.className = getIconClass(node.tipe) + ' me-1';
+                icon.className = getIconClass(displayTipe) + ' me-1';
                 icon.style.fontSize = '1rem';
                 toggle.appendChild(icon);
 
-                // Label
                 var label = document.createElement('span');
                 label.className = 'node-label';
                 label.textContent = node.nama || '(tanpa nama)';
                 toggle.appendChild(label);
 
-                // Badge tipe
                 var badge = document.createElement('span');
-                badge.className = getBadgeClass(node.tipe) + ' ms-1';
-                badge.textContent = node.tipe || '';
+                badge.className = getBadgeClass(displayTipe) + ' ms-1';
+                badge.textContent = displayTipe;
                 toggle.appendChild(badge);
 
                 li.appendChild(toggle);
 
-                // Anak (kab/kota, OPD, atau Bidang kosong)
                 if (hasChildren) {
                     var childrenUl = document.createElement('ul');
-                    childrenUl.className = 'tree-children';
+                    childrenUl.className = 'tree-children' + (expandedByDefault ? ' expanded' : '');
                     for (var i = 0; i < node.children.length; i++) {
                         childrenUl.appendChild(createNodeElement(node.children[i]));
                     }
@@ -586,14 +835,17 @@
                         return function(e) {
                             e.stopPropagation();
                             var expanded = togg.dataset.expanded === 'true';
-                            togg.dataset.expanded = expanded ? 'false' : 'true';
-                            togg.classList.toggle('expanded');
-                            ul.classList.toggle('expanded');
+                            var nextExpanded = !expanded;
+                            togg.dataset.expanded = nextExpanded ? 'true' : 'false';
+                            togg.classList.toggle('expanded', nextExpanded);
+                            ul.classList.toggle('expanded', nextExpanded);
                         };
                     })(childrenUl, toggle));
                 }
 
-                // Bidang: klik juga memuat personal di panel kanan
+                // Interaksi pemilihan Bidang lama tetap dipertahankan untuk data
+                // backend yang kelak dipetakan ke ID Bidang. Node JSON lokal saat ini
+                // tetap bertipe UNIT sehingga tidak memanggil endpoint dengan ID buatan.
                 if (isBidang) {
                     toggle.addEventListener('click', (function(togg, n) {
                         return function(e) {
@@ -810,6 +1062,9 @@
             }
 
             function renderTree(data) {
+                treeDataCache = Array.isArray(data) ? data : [];
+                treeElementsById = Object.create(null);
+                expandedBeforeSearch = null;
                 treeRoot.innerHTML = '';
                 treeContainer.classList.add('d-none');
                 loadingSpinner.classList.remove('active');
@@ -909,43 +1164,41 @@
                 errorContainer.classList.add('d-none');
                 emptyState.classList.add('d-none');
 
-                // Safety timeout: auto-clear loading state after 30s
                 var timeoutId = setTimeout(function() {
                     loadingSpinner.classList.remove('active');
-                    errorMessage.textContent = 'Waktu muat habis. Server mungkin sibuk. Silakan coba lagi.';
+                    errorMessage.textContent = 'Waktu membaca file JSON habis. Silakan coba lagi.';
                     errorContainer.classList.remove('d-none');
-                    console.warn('[OrganisasiTree] Request timed out after 30s');
+                    console.warn('[OrganisasiTree] Pembacaan JSON lokal melewati batas waktu.');
                 }, 30000);
 
-                fetch(TREE_URL, {
+                fetch(JSON_URL, {
                     method: 'GET',
                     headers: { 'Accept': 'application/json' },
+                    cache: 'no-store',
                     credentials: 'same-origin'
                 })
                 .then(function(response) {
                     clearTimeout(timeoutId);
-                    if (response.status === 401) {
-                        window.location.href = APP_CTX + 'login';
-                        return Promise.reject('Unauthorized - redirecting to login');
-                    }
                     if (!response.ok) {
-                        return response.text().then(function(text) {
-                            throw new Error('HTTP ' + response.status + ': ' + response.statusText);
-                        });
+                        throw new Error(
+                            'File sotk.json tidak dapat dibaca (HTTP ' + response.status + '). ' +
+                            'Pastikan file berada di src/main/resources/static/data/sotk.json.'
+                        );
                     }
                     return response.json();
                 })
-                .then(function(data) {
-                    renderTree(data);
+                .then(function(payload) {
+                    var transformed = transformJsonToTree(payload);
+                    renderTree(transformed.data);
+                    console.info('[OrganisasiTree] JSON lokal berhasil diolah.', transformed.stats);
                 })
                 .catch(function(err) {
                     clearTimeout(timeoutId);
                     loadingSpinner.classList.remove('active');
                     treeContainer.classList.add('d-none');
-                    if (err === 'Unauthorized - redirecting to login') return;
-                    errorMessage.textContent = 'Gagal memuat data: ' + (err.message || err);
+                    errorMessage.textContent = 'Gagal memuat struktur dari JSON: ' + (err.message || err);
                     errorContainer.classList.remove('d-none');
-                    console.error('[OrganisasiTree] Error:', err);
+                    console.error('[OrganisasiTree] Error membaca JSON lokal:', err);
                 });
             }
 
@@ -954,31 +1207,25 @@
             expandAllBtn.addEventListener('click', function() { setAllExpanded(true); });
             collapseAllBtn.addEventListener('click', function() { setAllExpanded(false); });
 
-            // Search Events
+            // === Filter lokal. Tidak membutuhkan endpoint /api/v1/organisasi/search ===
             if (searchInput) {
                 searchInput.addEventListener('input', function() {
                     var keyword = this.value.trim();
-                    if (keyword.length > 0) {
-                        clearSearchBtn.classList.remove('d-none');
-                    } else {
-                        clearSearchBtn.classList.add('d-none');
-                        clearTreeFilter();
-                    }
-
+                    if (clearSearchBtn) clearSearchBtn.classList.toggle('d-none', !keyword);
                     clearTimeout(searchDebounceTimer);
-                    if (keyword.length < 2) {
-                        if (keyword.length === 0) clearTreeFilter();
-                        return;
+                    if (!keyword) {
+                        clearTreeFilter();
+                    } else {
+                        searchDebounceTimer = setTimeout(function() {
+                            performSearch(keyword);
+                        }, 130);
                     }
-                    
-                    searchDebounceTimer = setTimeout(function() {
-                        performSearch(keyword);
-                    }, 400);
                 });
             }
 
             if (clearSearchBtn) {
                 clearSearchBtn.addEventListener('click', function() {
+                    clearTimeout(searchDebounceTimer);
                     searchInput.value = '';
                     clearSearchBtn.classList.add('d-none');
                     clearTreeFilter();
@@ -987,122 +1234,110 @@
             }
 
             function performSearch(keyword) {
-                var url = APP_CTX + 'api/v1/organisasi/search?q=' + encodeURIComponent(keyword);
-                fetch(url, {
-                    method: 'GET',
-                    headers: { 'Accept': 'application/json' },
-                    credentials: 'same-origin'
-                })
-                .then(function(res) {
-                    if (res.ok) return res.json();
-                    throw new Error('Search failed');
-                })
-                .then(function(data) {
-                    applyTreeFilter(data);
-                })
-                .catch(function(err) {
-                    console.error('[Search] Error:', err);
-                });
-            }
-
-            function applyTreeFilter(searchResultsData) {
-                var allItems = document.querySelectorAll('.tree-item');
-                
-                if (!searchResultsData || searchResultsData.length === 0) {
-                    allItems.forEach(function(el) {
-                        el.classList.add('d-none');
-                    });
+                var query = normalizeTreeText(keyword);
+                if (!query) {
+                    clearTreeFilter();
                     return;
                 }
 
-                // Reset state
-                allItems.forEach(function(el) {
-                    el.classList.remove('d-none', 'match-target', 'match-ancestor', 'match-descendant');
-                });
-
-                // Build set of matching targets
-                var matchKeys = {};
-                for (var i = 0; i < searchResultsData.length; i++) {
-                    var item = searchResultsData[i];
-                    if (item.tipe === 'PERSONAL') {
-                        matchKeys['BIDANG-' + item.bidangId] = true;
-                    } else {
-                        matchKeys[item.tipe + '-' + item.id] = true;
-                    }
+                // Data JSON belum selesai dimuat. Kata kunci tetap tersimpan.
+                if (!treeDataCache.length) {
+                    if (searchStatus) searchStatus.textContent = 'Memuat data untuk pencarian...';
+                    return;
                 }
 
-                // Mark matching nodes
-                allItems.forEach(function(el) {
-                    var key = el.dataset.nodeTipe + '-' + el.dataset.nodeId;
-                    if (matchKeys[key]) {
-                        el.classList.add('match-target');
-                        
-                        var parent = el.parentElement;
-                        while (parent && parent.id !== 'treeRoot') {
-                            if (parent.classList.contains('tree-item')) {
-                                parent.classList.add('match-ancestor');
-                            }
-                            parent = parent.parentElement;
-                        }
+                // Simpan kondisi expand sebelum pencarian agar tidak mengubah
+                // pilihan pengguna ketika pencarian dibersihkan.
+                if (!expandedBeforeSearch) {
+                    expandedBeforeSearch = Object.create(null);
+                    Object.keys(treeElementsById).forEach(function(id) {
+                        var el = treeElementsById[id];
+                        var toggle = el.querySelector(':scope > .tree-toggle');
+                        if (toggle) expandedBeforeSearch[id] = toggle.dataset.expanded === 'true';
+                    });
+                }
 
-                        var descendants = el.querySelectorAll('.tree-item');
-                        descendants.forEach(function(desc) {
-                            desc.classList.add('match-descendant');
-                        });
-                    }
-                });
+                var resultCount = 0;
+                var personMatchCount = 0;
+                function searchNode(node, parentLabelMatched) {
+                    var ownLabelMatch = normalizeTreeText(node.nama).includes(query) ||
+                        normalizeTreeText(node.kode).includes(query);
+                    var matchedPeople = (node.personNames || []).filter(function(name) {
+                        return normalizeTreeText(name).includes(query);
+                    });
+                    var directMatch = ownLabelMatch || matchedPeople.length > 0;
+                    if (ownLabelMatch) resultCount++;
+                    personMatchCount += matchedPeople.length;
 
-                // Apply visibility and expansion
-                allItems.forEach(function(el) {
-                    var isTarget = el.classList.contains('match-target');
-                    var isAncestor = el.classList.contains('match-ancestor');
-                    var isDescendant = el.classList.contains('match-descendant');
+                    var revealEntireBranch = !!parentLabelMatched || ownLabelMatch;
+                    var descendantMatch = false;
+                    (node.children || []).forEach(function(child) {
+                        if (searchNode(child, revealEntireBranch)) descendantMatch = true;
+                    });
 
-                    if (!isTarget && !isAncestor && !isDescendant) {
-                        el.classList.add('d-none');
-                    }
-
-                    if (isAncestor) {
-                        // For direct toggle button
-                        var toggle = null;
-                        var ul = null;
-                        for (var i = 0; i < el.children.length; i++) {
-                            if (el.children[i].classList.contains('tree-toggle')) toggle = el.children[i];
-                            if (el.children[i].classList.contains('tree-children')) ul = el.children[i];
-                        }
-                        if (toggle && ul) {
-                            toggle.dataset.expanded = 'true';
-                            toggle.classList.add('expanded');
-                            ul.classList.add('expanded');
-                        }
-                    }
-                    
-                    var tg = null;
-                    for (var j = 0; j < el.children.length; j++) {
-                        if (el.children[j].classList.contains('tree-toggle')) tg = el.children[j];
-                    }
-                    if (tg) {
-                        if (isTarget) {
-                            tg.classList.add('bg-warning', 'bg-opacity-25');
-                        } else {
-                            tg.classList.remove('bg-warning', 'bg-opacity-25');
+                    var visible = revealEntireBranch || directMatch || descendantMatch;
+                    var li = treeElementsById[String(node.id)];
+                    if (li) {
+                        li.classList.toggle('d-none', !visible);
+                        li.classList.toggle('match-target', directMatch);
+                        li.classList.toggle('match-ancestor', !directMatch && descendantMatch);
+                        var toggle = li.querySelector(':scope > .tree-toggle');
+                        var childrenUl = li.querySelector(':scope > .tree-children');
+                        if (toggle) toggle.classList.toggle('search-hit', directMatch);
+                        if (toggle && childrenUl) {
+                            // Jalur hasil dan cabang yang sesuai otomatis terbuka.
+                            var expand = visible && (ownLabelMatch || descendantMatch);
+                            toggle.dataset.expanded = expand ? 'true' : 'false';
+                            toggle.classList.toggle('expanded', expand);
+                            childrenUl.classList.toggle('expanded', expand);
                         }
                     }
-                });
+                    return visible;
+                }
+
+                treeDataCache.forEach(function(root) { searchNode(root, false); });
+                var totalMatches = resultCount + personMatchCount;
+                if (searchStatus) {
+                    if (totalMatches) {
+                        searchStatus.textContent = 'Ditemukan ' + resultCount + ' organisasi/jabatan dan ' +
+                            personMatchCount + ' nama orang. Nama orang ditelusuri lewat unit induknya.';
+                    } else {
+                        searchStatus.textContent = 'Tidak ada hasil untuk "' + keyword + '".';
+                    }
+                }
+                if (totalMatches === 0) {
+                    emptyState.innerHTML = '<i class="bi bi-search fs-1 text-body-tertiary d-block mb-2"></i>' +
+                        '<p class="mb-0">Pencarian tidak menemukan hasil.</p>' +
+                        '<p class="small text-body-secondary">Coba nama instansi, unit, jabatan, atau orang lain.</p>';
+                    emptyState.classList.remove('d-none');
+                } else {
+                    emptyState.innerHTML = emptyStateDefaultHtml;
+                    emptyState.classList.add('d-none');
+                }
             }
 
             function clearTreeFilter() {
-                var allItems = document.querySelectorAll('.tree-item');
-                allItems.forEach(function(el) {
+                if (searchStatus) searchStatus.textContent = '';
+                emptyState.innerHTML = emptyStateDefaultHtml;
+                emptyState.classList.add('d-none');
+                Object.keys(treeElementsById).forEach(function(id) {
+                    var el = treeElementsById[id];
                     el.classList.remove('d-none', 'match-target', 'match-ancestor', 'match-descendant');
-                    var toggle = null;
-                    for (var i = 0; i < el.children.length; i++) {
-                        if (el.children[i].classList.contains('tree-toggle')) toggle = el.children[i];
-                    }
+                    var toggle = el.querySelector(':scope > .tree-toggle');
+                    var childrenUl = el.querySelector(':scope > .tree-children');
                     if (toggle) {
-                        toggle.classList.remove('bg-warning', 'bg-opacity-25');
+                        toggle.classList.remove('search-hit', 'bg-warning', 'bg-opacity-25');
+                        if (childrenUl) {
+                            var expand = expandedBeforeSearch
+                                ? !!expandedBeforeSearch[id]
+                                : (el.dataset.nodeTipe === 'PROVINSI');
+                            toggle.dataset.expanded = expand ? 'true' : 'false';
+                            toggle.classList.toggle('expanded', expand);
+                            childrenUl.classList.toggle('expanded', expand);
+                        }
                     }
                 });
+                expandedBeforeSearch = null;
             }
 
             // === Utility ===

@@ -5,6 +5,8 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.AccessDeniedException;
@@ -19,6 +21,9 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
  */
 @RestControllerAdvice(basePackages = "com.sitandi.controller.api")
 public class GlobalExceptionHandler {
+
+    private static final Logger log =
+            LoggerFactory.getLogger(GlobalExceptionHandler.class);
 
     private Map<String, Object> baseBody(HttpStatus status, String message) {
         Map<String, Object> body = new LinkedHashMap<>();
@@ -36,20 +41,29 @@ public class GlobalExceptionHandler {
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
-    public ResponseEntity<Object> handleValidation(MethodArgumentNotValidException ex) {
-        Map<String, Object> body = baseBody(HttpStatus.BAD_REQUEST, "Validasi input gagal");
+    public ResponseEntity<Object> handleValidation(
+            MethodArgumentNotValidException ex) {
+
+        Map<String, Object> body =
+                baseBody(HttpStatus.BAD_REQUEST, "Validasi input gagal");
+
         Map<String, String> fieldErrors = new HashMap<>();
+
         for (FieldError error : ex.getBindingResult().getFieldErrors()) {
             fieldErrors.put(error.getField(), error.getDefaultMessage());
         }
-        // Validation Errors
+
         ex.getBindingResult().getGlobalErrors()
-                .forEach(err -> fieldErrors.put(err.getObjectName(), err.getDefaultMessage()));
+                .forEach(err -> fieldErrors.put(
+                        err.getObjectName(),
+                        err.getDefaultMessage()
+                ));
+
         body.put("errors", fieldErrors);
         return ResponseEntity.badRequest().body(body);
     }
 
-    @ExceptionHandler({ IllegalArgumentException.class, IllegalStateException.class })
+    @ExceptionHandler({IllegalArgumentException.class, IllegalStateException.class})
     public ResponseEntity<Object> handleBadRequest(RuntimeException ex) {
         return ResponseEntity.status(HttpStatus.BAD_REQUEST)
                 .body(baseBody(HttpStatus.BAD_REQUEST, ex.getMessage()));
@@ -58,12 +72,17 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(AccessDeniedException.class)
     public ResponseEntity<Object> handleAccessDenied(AccessDeniedException ex) {
         return ResponseEntity.status(HttpStatus.FORBIDDEN)
-                .body(baseBody(HttpStatus.FORBIDDEN, "Anda tidak memiliki akses untuk operasi ini"));
+                .body(baseBody(
+                        HttpStatus.FORBIDDEN,
+                        "Anda tidak memiliki akses untuk operasi ini"
+                ));
     }
 
     // Inactive Account
     @ExceptionHandler(AkunBelumAktifException.class)
-    public ResponseEntity<Object> handleAkunBelumAktif(AkunBelumAktifException ex) {
+    public ResponseEntity<Object> handleAkunBelumAktif(
+            AkunBelumAktifException ex) {
+
         return ResponseEntity.status(HttpStatus.FORBIDDEN)
                 .body(baseBody(HttpStatus.FORBIDDEN, ex.getMessage()));
     }
@@ -83,19 +102,29 @@ public class GlobalExceptionHandler {
 
     // Authentication Error
     @ExceptionHandler(AuthenticationException.class)
-    public ResponseEntity<Object> handleAuthentication(AuthenticationException ex) {
+    public ResponseEntity<Object> handleAuthentication(
+            AuthenticationException ex) {
+
         return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
-                .body(baseBody(HttpStatus.UNAUTHORIZED, "Username atau password salah"));
+                .body(baseBody(
+                        HttpStatus.UNAUTHORIZED,
+                        "Username atau password salah"
+                ));
     }
 
-    private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(GlobalExceptionHandler.class);
-
+    // Generic Error
     @ExceptionHandler(Exception.class)
     public ResponseEntity<Object> handleGeneric(Exception ex) {
-        // Generic Error
-        log.error("Unhandled Exception caught by GlobalExceptionHandler", ex);
+
+        log.error(
+                "[GlobalExceptionHandler] Terjadi kesalahan internal:",
+                ex
+        );
+
         return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-                .body(baseBody(HttpStatus.INTERNAL_SERVER_ERROR, "Terjadi kesalahan pada server"));
+                .body(baseBody(
+                        HttpStatus.INTERNAL_SERVER_ERROR,
+                        "Terjadi kesalahan pada server"
+                ));
     }
 }
-
