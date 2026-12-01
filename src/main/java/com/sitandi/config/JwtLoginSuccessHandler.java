@@ -63,9 +63,12 @@ public class JwtLoginSuccessHandler implements AuthenticationSuccessHandler {
             session.setAttribute("tndeToken", tndeData.getToken());
         }
 
-        // Redirect Based on Role
-        boolean isAdmin = role.contains("ADMIN");
+        // Redirect berdasarkan role
+        boolean isAdmin = authentication.getAuthorities().stream()
+                .anyMatch(authority -> authority.getAuthority().equals("ROLE_ADMIN"));
+
         String target = isAdmin ? "/admin/dashboard" : "/organisasi/tree";
+
         response.sendRedirect(contextPath + target);
     }
 }

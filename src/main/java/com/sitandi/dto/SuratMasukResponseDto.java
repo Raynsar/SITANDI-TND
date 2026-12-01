@@ -2,7 +2,6 @@ package com.sitandi.dto;
 
 import java.util.List;
 
-import com.fasterxml.jackson.annotation.JsonProperty;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -55,40 +54,37 @@ public class SuratMasukResponseDto {
      * Data surat masuk / disposisi dari TNDE.
      * Field menggunakan @JsonProperty untuk mapping field snake_case dari API TNDE.
      */
-    @Data
-    @Builder
-    @NoArgsConstructor
-    @AllArgsConstructor
-    public static class SuratDto {
+@Data
+@Builder
+@NoArgsConstructor
+@AllArgsConstructor
+public static class SuratDto {
 
-        private String id;
+    private String id;
 
-        @JsonProperty("nomor_surat")
-        private String nomorSurat;
+    private String tanggal;
 
-        private String perihal;
+    private String nomorSurat;
 
-        private String tanggal;
+    private String perihal;
 
-        @JsonProperty("pengirim")
-        private String pengirim;
+    private String instansi;
 
-        private String status;
+    private String kodeInstansi;
 
-        @JsonProperty("tujuan")
-        private String tujuan;
+    private String statusSurat;
 
-        @JsonProperty("isi_disposisi")
-        private String isiDisposisi;
+    private String statusSuratB;
 
-        @JsonProperty("lampiran")
-        private String lampiran;
+    private boolean dibaca;
 
-        @JsonProperty("tgl_surat")
-        private String tglSurat;
+    private boolean diteruskan;
 
-        @JsonProperty("tgl_terima")
-        private String tglTerima;
-    }
+    private int jumlahDisposisi;
+
+    private String namaFile;
+
+    private boolean lampiran;
+}
 }
 

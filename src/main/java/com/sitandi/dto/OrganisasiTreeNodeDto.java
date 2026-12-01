@@ -1,3 +1,4 @@
+
 package com.sitandi.dto;
 
 import java.util.ArrayList;
@@ -9,10 +10,6 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
-/**
- * DTO untuk rendering tree struktur organisasi.
- * Struktur nested: id, nama, tipe, children[].
- */
 @Getter
 @Setter
 @NoArgsConstructor
@@ -20,11 +17,10 @@ import lombok.Setter;
 @Builder
 public class OrganisasiTreeNodeDto {
 
-    private Long id;
+    private String id;
     private String nama;
     private String tipe;
 
     @Builder.Default
     private List<OrganisasiTreeNodeDto> children = new ArrayList<>();
 }
-

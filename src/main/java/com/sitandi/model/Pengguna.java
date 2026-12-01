@@ -13,6 +13,9 @@ import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
+import jakarta.persistence.FetchType;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.ManyToOne;
 
 /**
  * Akun pengguna aplikasi (admin).
@@ -63,4 +66,8 @@ public class Pengguna {
      */
     @Column(nullable = false, columnDefinition = "boolean not null default true")
     private boolean aktif;
+
+ @ManyToOne(fetch = FetchType.LAZY)
+@JoinColumn(name = "opd_id")
+private Opd opd;
 }
